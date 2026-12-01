@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FINANCE">
+<link rel="manifest" href="manifest.json">
+<title>FINANCE</title>
+<style>
+:root{--bg:#101010;--card:#1d1d1d;--card2:#252525;--orange:#ff8a00;--muted:#999;--white:#f7f7f7;--green:#39c982;--red:#ff6262;--line:#333}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-bottom:90px}
+header{padding:22px 20px 12px;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:25px;font-weight:850;letter-spacing:1.5px}.logo span{color:var(--orange)}.month{color:var(--muted);font-size:13px;margin-top:4px}
+main{padding:8px 16px 24px;max-width:680px;margin:auto}.page{display:none}.page.active{display:block}
+.card{background:var(--card);border:1px solid #292929;border-radius:19px;padding:17px;margin-bottom:13px}
+.eyebrow{font-size:11px;color:var(--muted);letter-spacing:1.1px;font-weight:700}
+.balance{font-size:36px;font-weight:800;margin:9px 0 14px;letter-spacing:-1px}
+.orange{color:var(--orange)}.muted{color:var(--muted)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.progress{height:8px;background:#383838;border-radius:20px;overflow:hidden;margin:12px 0 8px}.progress>div{height:100%;background:var(--orange);border-radius:20px;width:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.metric{background:var(--card);padding:15px;border-radius:16px;border:1px solid #292929}.metric .value{font-size:20px;font-weight:750;margin-top:7px;overflow-wrap:anywhere}
+h2{font-size:20px;margin:18px 2px 12px}h3{font-size:15px;margin:0 0 12px}
+.account,.movement{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.account:last-child,.movement:last-child{border:0}
+.ico{width:39px;height:39px;border-radius:13px;background:#303030;display:grid;place-items:center;color:var(--orange);font-size:18px;flex-shrink:0}
+.grow{flex:1;min-width:0}.name{font-weight:650}.sub{font-size:12px;color:var(--muted);margin-top:4px}.amount{font-weight:700;white-space:nowrap}.positive{color:var(--green)}.negative{color:var(--red)}
+nav{position:fixed;bottom:0;left:0;right:0;background:rgba(20,20,20,.96);backdrop-filter:blur(18px);border-top:1px solid #303030;display:flex;justify-content:space-around;padding:9px 4px calc(9px + env(safe-area-inset-bottom));z-index:5}
+nav button{background:none;border:0;color:#888;font-size:10px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;min-width:54px}nav button b{font-size:19px;font-weight:500}nav button.active{color:var(--orange)}
+button,.btn{cursor:pointer}.primary{background:var(--orange);color:#171717;border:0;border-radius:13px;padding:13px 16px;font-weight:800;font-size:14px;width:100%}.secondary{background:#303030;color:white;border:1px solid #444;border-radius:12px;padding:11px 13px;font-weight:650}
+.actions{display:flex;gap:9px;margin:14px 0}.actions button{flex:1}
+label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
+input,select{width:100%;background:#292929;border:1px solid #414141;color:white;border-radius:11px;padding:13px;font-size:16px;outline:none}
+input:focus,select:focus{border-color:var(--orange)}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hidden{display:none!important}
+.empty{text-align:center;color:var(--muted);padding:25px 10px;font-size:13px}
+.pill{font-size:11px;padding:5px 8px;background:#303030;border-radius:20px;color:#ccc}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+.statline{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.bigicon{font-size:30px;color:var(--orange);margin-bottom:8px}
+.modal{position:fixed;inset:0;background:#000a;z-index:10;display:none;align-items:flex-end}.modal.open{display:flex}.sheet{background:#1b1b1b;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}.sheethead{display:flex;justify-content:space-between;align-items:center}.close{background:#333;color:white;border:0;border-radius:50%;width:32px;height:32px;font-size:18px}
+.smallbtn{border:0;background:transparent;color:var(--orange);font-weight:700;padding:8px}
+</style>
+</head>
+<body>
+<header><div><div class="logo">FIN<span>ANCE</span></div><div class="month" id="monthLabel"></div></div><div class="pill">VERSIONE 1.0</div></header>
+<main>
+<section id="home" class="page active">
+ <div class="card">
+  <div class="eyebrow">BUDGET DISPONIBILE</div>
+  <div class="balance orange" id="available">€ 0,00</div>
+  <div class="row muted" style="font-size:12px"><span id="spentLabel">Speso € 0,00</span><span id="budgetLabel">Budget € 0,00</span></div>
+  <div class="progress"><div id="budgetProgress"></div></div>
+  <div class="row muted" style="font-size:11px"><span id="progressLabel">0% utilizzato</span><span id="remainingLabel">Residuo € 0,00</span></div>
+ </div>
+ <div class="grid">
+  <div class="metric"><div class="eyebrow">ENTRATE MESE</div><div class="value positive" id="income">€ 0,00</div></div>
+  <div class="metric"><div class="eyebrow">USCITE MESE</div><div class="value negative" id="expenses">€ 0,00</div></div>
+  <div class="metric"><div class="eyebrow">RISPARMIO 15%</div><div class="value orange" id="saving">€ 0,00</div></div>
+  <div class="metric"><div class="eyebrow">RISPARMIO EXTRA</div><div class="value" id="extraSaving">€ 0,00</div></div>
+ </div>
+ <div class="actions"><button class="primary" onclick="openMovement('expense')">＋ Aggiungi movimento</button></div>
+ <h2>I miei conti</h2><div class="card" id="accounts"></div>
+ <div class="row"><h2>Ultimi movimenti</h2><button class="smallbtn" onclick="showPage('movements')">Vedi tutti</button></div>
+ <div class="card" id="recent"></div>
+</section>
+<section id="movements" class="page">
+ <h2>Movimenti</h2><div class="actions"><button class="primary" onclick="openMovement('income')">＋ Entrata</button><button class="secondary" onclick="openMovement('expense')">− Uscita</button></div>
+ <button class="secondary" style="width:100%;margin-bottom:12px" onclick="openMovement('transfer')">⇄ Trasferimento tra conti</button>
+ <div class="card" id="allMovements"></div>
+ <div class="card"><h3>Importa movimenti CSV</h3><p class="note">Carica un CSV con colonne data, descrizione, importo e conto. L'importazione sarà aggiunta nella prossima versione.</p><input type="file" accept=".csv,text/csv" id="csvFile" disabled><p class="note">Importazione CSV: in sviluppo.</p></div>
+</section>
+<section id="analysis" class="page">
+ <h2>Analisi</h2><div class="card"><div class="eyebrow">RIEPILOGO DEL MESE</div>
+ <div class="statline"><span>Entrate</span><b class="positive" id="aIncome">€ 0,00</b></div>
+ <div class="statline"><span>Uscite</span><b class="negative" id="aExpenses">€ 0,00</b></div>
+ <div class="statline"><span>Accantonamento 15%</span><b class="orange" id="aSaving">€ 0,00</b></div>
+ <div class="statline"><span>Budget residuo</span><b id="aRemaining">€ 0,00</b></div>
+ <div class="statline"><span>Risparmio extra</span><b id="aExtra">€ 0,00</b></div>
+ </div><div class="card"><h3>Spese per categoria</h3><div id="categories" class="empty">Ancora nessuna spesa registrata.</div></div>
+</section>
+<section id="savings" class="page">
+ <h2>Risparmi</h2><div class="card"><div class="eyebrow">RISPARMIO ACCUMULATO</div><div class="balance orange" id="totalSavings">€ 0,00</div><p class="note">Somma degli accantonamenti del 15% e dei budget non spesi trasferiti dai mesi precedenti.</p></div>
+ <div class="card"><h3>Composizione</h3><div class="statline"><span>Accantonamenti automatici</span><b id="savingBreakdown">€ 0,00</b></div><div class="statline"><span>Budget non speso</span><b id="extraBreakdown">€ 0,00</b></div></div>
+ <div class="card"><h3>Chiusura del mese</h3><p class="note">A fine mese il budget non speso viene aggiunto ai risparmi. La chiusura è manuale in questa versione: verifica i movimenti prima di confermarla.</p><button class="primary" onclick="closeMonth()">Chiudi mese e trasferisci residuo</button></div>
+</section>
+<section id="settings" class="page">
+ <h2>Impostazioni</h2><div class="card"><h3>Regole del budget</h3><label>Percentuale di risparmio</label><input id="savingRate" type="number" min="0" max="100" value="15"><p class="note">La percentuale viene applicata alle entrate registrate.</p><button class="primary" onclick="saveSettings()">Salva impostazioni</button></div>
+ <div class="card"><h3>Gestione dati</h3><button class="secondary" style="width:100%;margin-bottom:9px" onclick="exportData()">Esporta backup JSON</button><label>Ripristina backup</label><input type="file" id="backupFile" accept=".json" onchange="importData(event)"><p class="note">I dati sono salvati localmente in questo browser. Esporta regolarmente un backup.</p></div>
+ <div class="card"><h3>Conti</h3><p class="note">Trade Republic e Contanti. I saldi sono calcolati dai movimenti registrati a partire dal saldo iniziale impostato.</p><button class="secondary" style="width:100%" onclick="editOpening()">Imposta saldi iniziali</button></div>
+</section>
+</main>
+<nav>
+ <button class="active" data-page="home" onclick="showPage('home')"><b>⌂</b>Home</button>
+ <button data-page="movements" onclick="showPage('movements')"><b>⇄</b>Movimenti</button>
+ <button data-page="analysis" onclick="showPage('analysis')"><b>▥</b>Analisi</button>
+ <button data-page="savings" onclick="showPage('savings')"><b>◉</b>Risparmi</button>
+ <button data-page="settings" onclick="showPage('settings')"><b>⚙</b>Altro</button>
+</nav>
+<div class="modal" id="movementModal"><div class="sheet">
+ <div class="sheethead"><h2 id="modalTitle">Nuovo movimento</h2><button class="close" onclick="closeModal()">×</button></div>
+ <form id="movementForm">
+  <input type="hidden" id="type">
+  <label>Descrizione</label><input id="description" required placeholder="Es. Spesa supermercato">
+  <div class="formgrid"><div><label>Importo (€)</label><input id="amount" type="number" min="0.01" step="0.01" required placeholder="0,00"></div><div><label>Data</label><input id="date" type="date" required></div></div>
+  <div id="accountField"><label>Conto</label><select id="account"><option>Trade Republic</option><option>Contanti</option></select></div>
+  <div id="toAccountField" class="hidden"><label>Conto di destinazione</label><select id="toAccount"><option>Contanti</option><option>Trade Republic</option></select></div>
+  <div id="categoryField"><label>Categoria</label><select id="category"><option>Alimentazione</option><option>Trasporti</option><option>Sport</option><option>Shopping</option><option>Casa</option><option>Salute</option><option>Abbonamenti</option><option>Divertimento</option><option>Altro</option></select></div>
+  <label>Note (facoltative)</label><input id="notes" placeholder="Aggiungi una nota">
+  <button class="primary" style="margin-top:18px" type="submit">Salva movimento</button>
+ </form>
+</div></div>
+<script>
+const KEY='finance_v1_data';
+const fmt=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(n||0);
+const today=()=>new Date().toISOString().slice(0,10);
+const monthKey=d=>d.slice(0,7);
+let data=load();
+function fresh(){return {transactions:[],opening:{'Trade Republic':0,'Contanti':0},savings:[],settings:{rate:15},closedMonths:[]}}
+function load(){try{return {...fresh(),...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){return fresh()}}
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function currentMonth(){return today().slice(0,7)}
+function monthTx(m=currentMonth()){return data.transactions.filter(t=>monthKey(t.date)===m)}
+function totals(m=currentMonth()){
+ const tx=monthTx(m);const income=tx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+ const expenses=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+ const saving=income*(Number(data.settings.rate)||0)/100;
+ const extra=data.savings.filter(s=>s.month===m&&s.kind==='extra').reduce((s,x)=>s+x.amount,0);
+ const budget=income-saving;
+ return {income,expenses,saving,extra,budget,remaining:budget-expenses};
+}
+function balances(){
+ const b={...data.opening};
+ data.transactions.forEach(t=>{if(t.type==='income')b[t.account]=(b[t.account]||0)+t.amount;
+ if(t.type==='expense')b[t.account]=(b[t.account]||0)-t.amount;
+ if(t.type==='transfer'){b[t.account]-=t.amount;b[t.toAccount]=(b[t.toAccount]||0)+t.amount}});
+ return b;
+}
+function totalSavings(){return data.savings.reduce((s,x)=>s+x.amount,0)+data.transactions.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount*(Number(data.settings.rate)||0)/100,0)}
+function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));}
+function row(t){let sign=t.type==='income'?'+':t.type==='expense'?'−':'⇄';let cls=t.type==='income'?'positive':t.type==='expense'?'negative':'muted';let label=t.type==='transfer'?`${t.account} → ${t.toAccount}`:`${t.category||''} · ${t.account}`;
+ return `<div class="movement"><div class="ico">${t.type==='income'?'↙':t.type==='expense'?'↗':'⇄'}</div><div class="grow"><div class="name">${esc(t.description)}</div><div class="sub">${esc(label)} · ${t.date}</div></div><div class="amount ${cls}">${sign} ${fmt(t.amount)}</div></div>`}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ const m=currentMonth(),t=totals(m),b=balances();
+ document.getElementById('monthLabel').textContent=new Date().toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+ document.getElementById('available').textContent=fmt(t.remaining);
+ document.getElementById('spentLabel').textContent='Speso '+fmt(t.expenses);
+ document.getElementById('budgetLabel').textContent='Budget '+fmt(t.budget);
+ document.getElementById('remainingLabel').textContent='Residuo '+fmt(t.remaining);
+ let pct=t.budget>0?Math.min(100,Math.max(0,t.expenses/t.budget*100)):0;
+ document.getElementById('budgetProgress').style.width=pct+'%';
+ document.getElementById('progressLabel').textContent=Math.round(pct)+'% utilizzato';
+ document.getElementById('income').textContent=fmt(t.income);document.getElementById('expenses').textContent=fmt(t.expenses);
+ document.getElementById('saving').textContent=fmt(t.saving);document.getElementById('extraSaving').textContent=fmt(t.extra);
+ document.getElementById('accounts').innerHTML=['Trade Republic','Contanti'].map(a=>`<div class="account"><div class="ico">${a==='Contanti'?'€':'▣'}</div><div class="grow"><div class="name">${a}</div><div class="sub">Saldo registrato</div></div><div class="amount">${fmt(b[a]||0)}</div></div>`).join('');
+ let sorted=[...data.transactions].sort((a,b)=>b.date.localeCompare(a.date)||b.created-b.created);
+ document.getElementById('recent').innerHTML=sorted.slice(0,4).map(row).join('')||'<div class="empty">Ancora nessun movimento. Aggiungi la tua prima entrata o uscita.</div>';
+ document.getElementById('allMovements').innerHTML=sorted.map(row).join('')||'<div class="empty">Nessun movimento registrato.</div>';
+ document.getElementById('aIncome').textContent=fmt(t.income);document.getElementById('aExpenses').textContent=fmt(t.expenses);
+ document.getElementById('aSaving').textContent=fmt(t.saving);document.getElementById('aRemaining').textContent=fmt(t.remaining);document.getElementById('aExtra').textContent=fmt(t.extra);
+ const cats={};monthTx().filter(x=>x.type==='expense').forEach(x=>cats[x.category]=(cats[x.category]||0)+x.amount);
+ const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+ document.getElementById('categories').innerHTML=entries.length?entries.map(([k,v])=>`<div class="statline"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join(''):'Ancora nessuna spesa registrata.';
+ document.getElementById('totalSavings').textContent=fmt(totalSavings());
+ document.getElementById('savingBreakdown').textContent=fmt(data.transactions.filter(x=>x.type==='income').reduce((s,x)=>s+x.amount*data.settings.rate/100,0));
+ document.getElementById('extraBreakdown').textContent=fmt(data.savings.filter(x=>x.kind==='extra').reduce((s,x)=>s+x.amount,0));
+ document.getElementById('savingRate').value=data.settings.rate;
+}
+function openMovement(type){document.getElementById('movementForm').reset();document.getElementById('type').value=type;document.getElementById('date').value=today();
+ document.getElementById('modalTitle').textContent=type==='income'?'Nuova entrata':type==='expense'?'Nuova uscita':'Trasferimento';
+ document.getElementById('toAccountField').classList.toggle('hidden',type!=='transfer');
+ document.getElementById('categoryField').classList.toggle('hidden',type==='transfer');
+ document.getElementById('movementModal').classList.add('open')}
+function closeModal(){document.getElementById('movementModal').classList.remove('open')}
+document.getElementById('movementForm').addEventListener('submit',e=>{e.preventDefault();let type=document.getElementById('type').value,amount=Number(document.getElementById('amount').value);
+ let account=document.getElementById('account').value,toAccount=document.getElementById('toAccount').value;
+ if(type==='transfer'&&account===toAccount){alert('Scegli due conti differenti.');return}
+ data.transactions.push({id:crypto.randomUUID(),type,description:document.getElementById('description').value.trim(),amount,date:document.getElementById('date').value,account,toAccount:type==='transfer'?toAccount:null,category:type==='transfer'?'Trasferimento':document.getElementById('category').value,notes:document.getElementById('notes').value,created:Date.now()});
+ closeModal();save();});
+function saveSettings(){let v=Number(document.getElementById('savingRate').value);if(!Number.isFinite(v)||v<0||v>100){alert('Inserisci una percentuale tra 0 e 100.');return}data.settings.rate=v;save();alert('Impostazioni salvate.')}
+function closeMonth(){let m=currentMonth();if(data.closedMonths.includes(m)){alert('Questo mese è già stato chiuso.');return}let t=totals(m);if(t.remaining<=0){alert('Non c’è un budget residuo positivo da trasferire.');return}
+ if(!confirm(`Trasferire ${fmt(t.remaining)} ai risparmi? Questa operazione chiude ${m}.`))return;
+ data.savings.push({id:crypto.randomUUID(),month:m,kind:'extra',amount:t.remaining});data.closedMonths.push(m);save();alert('Residuo trasferito ai risparmi.');}
+function editOpening(){let tr=prompt('Saldo iniziale Trade Republic (€):',data.opening['Trade Republic']);if(tr===null)return;let ca=prompt('Saldo iniziale Contanti (€):',data.opening['Contanti']);if(ca===null)return;let a=Number(tr),b=Number(ca);if(!Number.isFinite(a)||!Number.isFinite(b)){alert('Importi non validi.');return}data.opening={'Trade Republic':a,'Contanti':b};save()}
+function exportData(){let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='finance-backup-'+today()+'.json';a.click();URL.revokeObjectURL(a.href)}
+function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.transactions)||!x.settings)throw Error();if(!confirm('Sostituire i dati attuali con il backup?'))return;data={...fresh(),...x};save();alert('Backup ripristinato.')}catch(err){alert('File di backup non valido.')}};r.readAsText(f)}
+render();
+</script>
+</body></html>
