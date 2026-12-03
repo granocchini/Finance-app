@@ -40,10 +40,11 @@ input:focus,select:focus{border-color:var(--orange)}
 .bigicon{font-size:30px;color:var(--orange);margin-bottom:8px}
 .modal{position:fixed;inset:0;background:#000a;z-index:10;display:none;align-items:flex-end}.modal.open{display:flex}.sheet{background:#1b1b1b;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}.sheethead{display:flex;justify-content:space-between;align-items:center}.close{background:#333;color:white;border:0;border-radius:50%;width:32px;height:32px;font-size:18px}
 .smallbtn{border:0;background:transparent;color:var(--orange);font-weight:700;padding:8px}
+.movement-actions{display:flex;gap:5px;margin-left:4px}.movement-actions button{border:1px solid #444;background:#303030;color:#eee;border-radius:9px;padding:7px 9px;font-size:12px}.movement-actions .danger{color:#ff8585}.movement{align-items:flex-start}.movement .amount{font-size:13px}
 </style>
 </head>
 <body>
-<header><div><div class="logo">FIN<span>ANCE</span></div><div class="month" id="monthLabel"></div></div><div class="pill">VERSIONE 1.0</div></header>
+<header><div><div class="logo">FIN<span>ANCE</span></div><div class="month" id="monthLabel"></div></div><div class="pill">VERSIONE 1.1 · MANUALE · MANUALE</div></header>
 <main>
 <section id="home" class="page active">
  <div class="card">
@@ -67,8 +68,8 @@ input:focus,select:focus{border-color:var(--orange)}
 <section id="movements" class="page">
  <h2>Movimenti</h2><div class="actions"><button class="primary" onclick="openMovement('income')">＋ Entrata</button><button class="secondary" onclick="openMovement('expense')">− Uscita</button></div>
  <button class="secondary" style="width:100%;margin-bottom:12px" onclick="openMovement('transfer')">⇄ Trasferimento tra conti</button>
+ <div class="card"><label for="monthFilter">Filtra per mese</label><select id="monthFilter" onchange="renderMovements()"></select><p class="note" id="monthStatus">Lo storico conserva i movimenti di tutti i mesi. Puoi modificare o eliminare i movimenti.</p><div class="actions"><button class="secondary hidden" id="reopenMonthBtn" onclick="reopenSelectedMonth()">Riapri mese</button><button class="secondary hidden" id="closeSelectedMonthBtn" onclick="closeSelectedMonth()">Chiudi mese</button></div></div>
  <div class="card" id="allMovements"></div>
- <div class="card"><h3>Importa movimenti CSV</h3><p class="note">Carica un CSV con colonne data, descrizione, importo e conto. L'importazione sarà aggiunta nella prossima versione.</p><input type="file" accept=".csv,text/csv" id="csvFile" disabled><p class="note">Importazione CSV: in sviluppo.</p></div>
 </section>
 <section id="analysis" class="page">
  <h2>Analisi</h2><div class="card"><div class="eyebrow">RIEPILOGO DEL MESE</div>
@@ -112,79 +113,71 @@ input:focus,select:focus{border-color:var(--orange)}
 </div></div>
 <script>
 const KEY='finance_v1_data';
-const fmt=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(n||0);
-const today=()=>new Date().toISOString().slice(0,10);
-const monthKey=d=>d.slice(0,7);
-let data=load();
+const fmt=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const monthKey=d=>String(d||'').slice(0,7);
+let data=load(),editingId=null;
 function fresh(){return {transactions:[],opening:{'Trade Republic':0,'Contanti':0},savings:[],settings:{rate:15},closedMonths:[]}}
-function load(){try{return {...fresh(),...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){return fresh()}}
-function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY)||'{}');return {...fresh(),...x,opening:{...fresh().opening,...(x.opening||{})},settings:{...fresh().settings,...(x.settings||{})},transactions:Array.isArray(x.transactions)?x.transactions:[],savings:Array.isArray(x.savings)?x.savings:[],closedMonths:Array.isArray(x.closedMonths)?x.closedMonths:[]}}catch(e){return fresh()}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));render()}catch(e){alert('Non è stato possibile salvare i dati. Esporta subito un backup e libera spazio nel browser.');console.error(e)}}
 function currentMonth(){return today().slice(0,7)}
 function monthTx(m=currentMonth()){return data.transactions.filter(t=>monthKey(t.date)===m)}
 function totals(m=currentMonth()){
- const tx=monthTx(m);const income=tx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
- const expenses=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
- const saving=income*(Number(data.settings.rate)||0)/100;
- const extra=data.savings.filter(s=>s.month===m&&s.kind==='extra').reduce((s,x)=>s+x.amount,0);
- const budget=income-saving;
+ const tx=monthTx(m),income=tx.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount||0),0),expenses=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount||0),0),saving=income*(Number(data.settings.rate)||0)/100;
+ const extra=data.savings.filter(s=>s.month===m&&s.kind==='extra').reduce((s,x)=>s+Number(x.amount||0),0),budget=income-saving;
  return {income,expenses,saving,extra,budget,remaining:budget-expenses};
 }
-function balances(){
- const b={...data.opening};
- data.transactions.forEach(t=>{if(t.type==='income')b[t.account]=(b[t.account]||0)+t.amount;
- if(t.type==='expense')b[t.account]=(b[t.account]||0)-t.amount;
- if(t.type==='transfer'){b[t.account]-=t.amount;b[t.toAccount]=(b[t.toAccount]||0)+t.amount}});
- return b;
-}
-function totalSavings(){return data.savings.reduce((s,x)=>s+x.amount,0)+data.transactions.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount*(Number(data.settings.rate)||0)/100,0)}
-function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));}
-function row(t){let sign=t.type==='income'?'+':t.type==='expense'?'−':'⇄';let cls=t.type==='income'?'positive':t.type==='expense'?'negative':'muted';let label=t.type==='transfer'?`${t.account} → ${t.toAccount}`:`${t.category||''} · ${t.account}`;
- return `<div class="movement"><div class="ico">${t.type==='income'?'↙':t.type==='expense'?'↗':'⇄'}</div><div class="grow"><div class="name">${esc(t.description)}</div><div class="sub">${esc(label)} · ${t.date}</div></div><div class="amount ${cls}">${sign} ${fmt(t.amount)}</div></div>`}
+function balances(){const b={...data.opening};data.transactions.forEach(t=>{const a=t.account||'Trade Republic';if(t.type==='income')b[a]=(b[a]||0)+Number(t.amount||0);if(t.type==='expense')b[a]=(b[a]||0)-Number(t.amount||0);if(t.type==='transfer'){b[a]=(b[a]||0)-Number(t.amount||0);b[t.toAccount]=(b[t.toAccount]||0)+Number(t.amount||0)}});return b}
+function totalSavings(){return data.savings.reduce((s,x)=>s+Number(x.amount||0),0)+data.transactions.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount||0)*(Number(data.settings.rate)||0)/100,0)}
+function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));if(id==='movements')renderMovements()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function render(){
- const m=currentMonth(),t=totals(m),b=balances();
- document.getElementById('monthLabel').textContent=new Date().toLocaleDateString('it-IT',{month:'long',year:'numeric'});
- document.getElementById('available').textContent=fmt(t.remaining);
- document.getElementById('spentLabel').textContent='Speso '+fmt(t.expenses);
- document.getElementById('budgetLabel').textContent='Budget '+fmt(t.budget);
- document.getElementById('remainingLabel').textContent='Residuo '+fmt(t.remaining);
- let pct=t.budget>0?Math.min(100,Math.max(0,t.expenses/t.budget*100)):0;
- document.getElementById('budgetProgress').style.width=pct+'%';
- document.getElementById('progressLabel').textContent=Math.round(pct)+'% utilizzato';
- document.getElementById('income').textContent=fmt(t.income);document.getElementById('expenses').textContent=fmt(t.expenses);
- document.getElementById('saving').textContent=fmt(t.saving);document.getElementById('extraSaving').textContent=fmt(t.extra);
- document.getElementById('accounts').innerHTML=['Trade Republic','Contanti'].map(a=>`<div class="account"><div class="ico">${a==='Contanti'?'€':'▣'}</div><div class="grow"><div class="name">${a}</div><div class="sub">Saldo registrato</div></div><div class="amount">${fmt(b[a]||0)}</div></div>`).join('');
- let sorted=[...data.transactions].sort((a,b)=>b.date.localeCompare(a.date)||b.created-b.created);
- document.getElementById('recent').innerHTML=sorted.slice(0,4).map(row).join('')||'<div class="empty">Ancora nessun movimento. Aggiungi la tua prima entrata o uscita.</div>';
- document.getElementById('allMovements').innerHTML=sorted.map(row).join('')||'<div class="empty">Nessun movimento registrato.</div>';
- document.getElementById('aIncome').textContent=fmt(t.income);document.getElementById('aExpenses').textContent=fmt(t.expenses);
- document.getElementById('aSaving').textContent=fmt(t.saving);document.getElementById('aRemaining').textContent=fmt(t.remaining);document.getElementById('aExtra').textContent=fmt(t.extra);
- const cats={};monthTx().filter(x=>x.type==='expense').forEach(x=>cats[x.category]=(cats[x.category]||0)+x.amount);
- const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
- document.getElementById('categories').innerHTML=entries.length?entries.map(([k,v])=>`<div class="statline"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join(''):'Ancora nessuna spesa registrata.';
- document.getElementById('totalSavings').textContent=fmt(totalSavings());
- document.getElementById('savingBreakdown').textContent=fmt(data.transactions.filter(x=>x.type==='income').reduce((s,x)=>s+x.amount*data.settings.rate/100,0));
- document.getElementById('extraBreakdown').textContent=fmt(data.savings.filter(x=>x.kind==='extra').reduce((s,x)=>s+x.amount,0));
- document.getElementById('savingRate').value=data.settings.rate;
+function row(t,editable=true){let sign=t.type==='income'?'+':t.type==='expense'?'−':'⇄',cls=t.type==='income'?'positive':t.type==='expense'?'negative':'muted',label=t.type==='transfer'?`${t.account} → ${t.toAccount}`:`${t.category||''} · ${t.account||''}`;
+ return `<div class="movement"><div class="ico">${t.type==='income'?'↙':t.type==='expense'?'↗':'⇄'}</div><div class="grow"><div class="name">${esc(t.description)}</div><div class="sub">${esc(label)} · ${esc(t.date)}</div>${t.notes?`<div class="sub">${esc(t.notes)}</div>`:''}</div><div class="amount ${cls}">${sign} ${fmt(t.amount)}</div>${editable?`<div class="movement-actions"><button onclick="editMovement('${esc(t.id)}')">Modifica</button><button class="danger" onclick="deleteMovement('${esc(t.id)}')">Elimina</button></div>`:''}</div>`}
+function renderMovements(){
+ const sel=document.getElementById('monthFilter');if(!sel)return;
+ const months=[...new Set([currentMonth(),...data.transactions.map(t=>monthKey(t.date)).filter(Boolean),...data.closedMonths])].sort().reverse();
+ const old=sel.value;sel.innerHTML=months.map(m=>`<option value="${m}">${new Date(m+'-02').toLocaleDateString('it-IT',{month:'long',year:'numeric'})}</option>`).join('');
+ sel.value=months.includes(old)?old:currentMonth();
+ const selected=sel.value,closed=data.closedMonths.includes(selected);
+ const filtered=data.transactions.filter(t=>monthKey(t.date)===selected).sort((a,b)=>b.date.localeCompare(a.date)||(b.created||0)-(a.created||0));
+ document.getElementById('allMovements').innerHTML=filtered.map(t=>row(t,true)).join('')||'<div class="empty">Nessun movimento in questo mese.</div>';
+ document.getElementById('monthStatus').textContent=closed?'Questo mese è chiuso: per modificare o eliminare movimenti, riaprilo prima. La riapertura annulla il residuo trasferito ai risparmi; potrai chiuderlo di nuovo dopo le modifiche.':'Lo storico conserva i movimenti di tutti i mesi. Puoi modificare o eliminare entrate, uscite e trasferimenti.';
+ document.getElementById('reopenMonthBtn').classList.toggle('hidden',!closed);
+ document.getElementById('closeSelectedMonthBtn').classList.toggle('hidden',closed||!filtered.length);
 }
-function openMovement(type){document.getElementById('movementForm').reset();document.getElementById('type').value=type;document.getElementById('date').value=today();
- document.getElementById('modalTitle').textContent=type==='income'?'Nuova entrata':type==='expense'?'Nuova uscita':'Trasferimento';
- document.getElementById('toAccountField').classList.toggle('hidden',type!=='transfer');
- document.getElementById('categoryField').classList.toggle('hidden',type==='transfer');
- document.getElementById('movementModal').classList.add('open')}
-function closeModal(){document.getElementById('movementModal').classList.remove('open')}
-document.getElementById('movementForm').addEventListener('submit',e=>{e.preventDefault();let type=document.getElementById('type').value,amount=Number(document.getElementById('amount').value);
- let account=document.getElementById('account').value,toAccount=document.getElementById('toAccount').value;
- if(type==='transfer'&&account===toAccount){alert('Scegli due conti differenti.');return}
- data.transactions.push({id:crypto.randomUUID(),type,description:document.getElementById('description').value.trim(),amount,date:document.getElementById('date').value,account,toAccount:type==='transfer'?toAccount:null,category:type==='transfer'?'Trasferimento':document.getElementById('category').value,notes:document.getElementById('notes').value,created:Date.now()});
- closeModal();save();});
-function saveSettings(){let v=Number(document.getElementById('savingRate').value);if(!Number.isFinite(v)||v<0||v>100){alert('Inserisci una percentuale tra 0 e 100.');return}data.settings.rate=v;save();alert('Impostazioni salvate.')}
-function closeMonth(){let m=currentMonth();if(data.closedMonths.includes(m)){alert('Questo mese è già stato chiuso.');return}let t=totals(m);if(t.remaining<=0){alert('Non c’è un budget residuo positivo da trasferire.');return}
- if(!confirm(`Trasferire ${fmt(t.remaining)} ai risparmi? Questa operazione chiude ${m}.`))return;
- data.savings.push({id:crypto.randomUUID(),month:m,kind:'extra',amount:t.remaining});data.closedMonths.push(m);save();alert('Residuo trasferito ai risparmi.');}
-function editOpening(){let tr=prompt('Saldo iniziale Trade Republic (€):',data.opening['Trade Republic']);if(tr===null)return;let ca=prompt('Saldo iniziale Contanti (€):',data.opening['Contanti']);if(ca===null)return;let a=Number(tr),b=Number(ca);if(!Number.isFinite(a)||!Number.isFinite(b)){alert('Importi non validi.');return}data.opening={'Trade Republic':a,'Contanti':b};save()}
-function exportData(){let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='finance-backup-'+today()+'.json';a.click();URL.revokeObjectURL(a.href)}
-function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.transactions)||!x.settings)throw Error();if(!confirm('Sostituire i dati attuali con il backup?'))return;data={...fresh(),...x};save();alert('Backup ripristinato.')}catch(err){alert('File di backup non valido.')}};r.readAsText(f)}
+function render(){const m=currentMonth(),t=totals(m),b=balances();document.getElementById('monthLabel').textContent=new Date().toLocaleDateString('it-IT',{month:'long',year:'numeric'});document.getElementById('available').textContent=fmt(t.remaining);document.getElementById('spentLabel').textContent='Speso '+fmt(t.expenses);document.getElementById('budgetLabel').textContent='Budget '+fmt(t.budget);document.getElementById('remainingLabel').textContent='Residuo '+fmt(t.remaining);let pct=t.budget>0?Math.min(100,Math.max(0,t.expenses/t.budget*100)):0;document.getElementById('budgetProgress').style.width=pct+'%';document.getElementById('progressLabel').textContent=Math.round(pct)+'% utilizzato';document.getElementById('income').textContent=fmt(t.income);document.getElementById('expenses').textContent=fmt(t.expenses);document.getElementById('saving').textContent=fmt(t.saving);document.getElementById('extraSaving').textContent=fmt(t.extra);document.getElementById('accounts').innerHTML=['Trade Republic','Contanti'].map(a=>`<div class="account"><div class="ico">${a==='Contanti'?'€':'▣'}</div><div class="grow"><div class="name">${a}</div><div class="sub">Saldo registrato</div></div><div class="amount">${fmt(b[a]||0)}</div></div>`).join('');let sorted=[...data.transactions].sort((a,b)=>b.date.localeCompare(a.date)||(b.created||0)-(a.created||0));document.getElementById('recent').innerHTML=sorted.slice(0,4).map(t=>row(t,false)).join('')||'<div class="empty">Ancora nessun movimento. Aggiungi la tua prima entrata o uscita.</div>';document.getElementById('aIncome').textContent=fmt(t.income);document.getElementById('aExpenses').textContent=fmt(t.expenses);document.getElementById('aSaving').textContent=fmt(t.saving);document.getElementById('aRemaining').textContent=fmt(t.remaining);document.getElementById('aExtra').textContent=fmt(t.extra);const cats={};monthTx().filter(x=>x.type==='expense').forEach(x=>cats[x.category]=(cats[x.category]||0)+Number(x.amount||0));const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]);document.getElementById('categories').innerHTML=entries.length?entries.map(([k,v])=>`<div class="statline"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join(''):'Ancora nessuna spesa registrata.';document.getElementById('totalSavings').textContent=fmt(totalSavings());document.getElementById('savingBreakdown').textContent=fmt(data.transactions.filter(x=>x.type==='income').reduce((s,x)=>s+Number(x.amount||0)*(Number(data.settings.rate)||0)/100,0));document.getElementById('extraBreakdown').textContent=fmt(data.savings.filter(x=>x.kind==='extra').reduce((s,x)=>s+Number(x.amount||0),0));document.getElementById('savingRate').value=data.settings.rate;renderMovements()}
+function openMovement(type){editingId=null;document.getElementById('movementForm').reset();document.getElementById('type').value=type;document.getElementById('date').value=today();document.getElementById('modalTitle').textContent=type==='income'?'Nuova entrata':type==='expense'?'Nuova uscita':'Trasferimento';document.getElementById('toAccountField').classList.toggle('hidden',type!=='transfer');document.getElementById('categoryField').classList.toggle('hidden',type==='transfer');document.getElementById('movementModal').classList.add('open')}
+function editMovement(id){
+ const t=data.transactions.find(x=>x.id===id);if(!t)return;
+ if(data.closedMonths.includes(monthKey(t.date))){alert('Questo mese è chiuso. Usa prima “Riapri mese” nello storico.');return}
+ editingId=id;document.getElementById('type').value=t.type;document.getElementById('description').value=t.description||'';document.getElementById('amount').value=t.amount;document.getElementById('date').value=t.date;document.getElementById('account').value=t.account||'Trade Republic';document.getElementById('toAccount').value=t.toAccount||'Contanti';document.getElementById('category').value=t.category||'Altro';document.getElementById('notes').value=t.notes||'';document.getElementById('modalTitle').textContent='Modifica movimento';document.getElementById('toAccountField').classList.toggle('hidden',t.type!=='transfer');document.getElementById('categoryField').classList.toggle('hidden',t.type==='transfer');document.getElementById('movementModal').classList.add('open')
+}
+function deleteMovement(id){
+ const t=data.transactions.find(x=>x.id===id);if(!t)return;
+ if(data.closedMonths.includes(monthKey(t.date))){alert('Questo mese è chiuso. Usa prima “Riapri mese” nello storico.');return}
+ if(!confirm(`Eliminare "${t.description}" di ${fmt(t.amount)}? Saldi, budget e risparmi automatici verranno ricalcolati.`))return;
+ data.transactions=data.transactions.filter(x=>x.id!==id);save()
+}
+function closeModal(){document.getElementById('movementModal').classList.remove('open');editingId=null}
+document.getElementById('movementForm').addEventListener('submit',e=>{e.preventDefault();let type=document.getElementById('type').value,amount=Number(document.getElementById('amount').value),account=document.getElementById('account').value,toAccount=document.getElementById('toAccount').value,date=document.getElementById('date').value;if(!Number.isFinite(amount)||amount<=0||!date){alert('Controlla importo e data.');return}if(type==='transfer'&&account===toAccount){alert('Scegli due conti differenti.');return}if(data.closedMonths.includes(monthKey(date))){alert('Non puoi inserire o spostare un movimento in un mese chiuso. Riapri prima quel mese.');return}const tx={id:editingId||crypto.randomUUID(),type,description:document.getElementById('description').value.trim(),amount,date,account,toAccount:type==='transfer'?toAccount:null,category:type==='transfer'?'Trasferimento':document.getElementById('category').value,notes:document.getElementById('notes').value,created:editingId?(data.transactions.find(x=>x.id===editingId)?.created||Date.now()):Date.now()};if(editingId){const i=data.transactions.findIndex(x=>x.id===editingId);if(i>=0)data.transactions[i]=tx}else data.transactions.push(tx);closeModal();save()});
+function saveSettings(){let v=Number(document.getElementById('savingRate').value);if(!Number.isFinite(v)||v<0||v>100){alert('Inserisci una percentuale tra 0 e 100.');return}if(v!==Number(data.settings.rate)&&!confirm('La nuova percentuale ricalcolerà anche gli accantonamenti automatici dei movimenti passati. Continuare?'))return;data.settings.rate=v;save();alert('Impostazioni salvate.')}
+function closeMonth(m=currentMonth()){
+ if(data.closedMonths.includes(m)){alert('Questo mese è già stato chiuso.');return}
+ const t=totals(m);if(t.remaining<=0){alert('Non c’è un budget residuo positivo da trasferire.');return}
+ if(!confirm(`Trasferire ${fmt(t.remaining)} ai risparmi? Questa operazione chiude ${m}. Potrai riaprire il mese in seguito per correggere i movimenti.`))return;
+ data.savings=data.savings.filter(s=>!(s.month===m&&s.kind==='extra'));
+ data.savings.push({id:crypto.randomUUID(),month:m,kind:'extra',amount:t.remaining});data.closedMonths.push(m);save();alert('Residuo trasferito ai risparmi.')
+}
+function closeSelectedMonth(){const m=document.getElementById('monthFilter').value;closeMonth(m)}
+function reopenSelectedMonth(){
+ const m=document.getElementById('monthFilter').value;if(!data.closedMonths.includes(m))return;
+ const extra=data.savings.filter(s=>s.month===m&&s.kind==='extra').reduce((s,x)=>s+Number(x.amount||0),0);
+ if(!confirm(`Riaprire ${m}? Verrà annullato il trasferimento ai risparmi di ${fmt(extra)}. Dopo la correzione potrai chiudere nuovamente il mese.`))return;
+ data.savings=data.savings.filter(s=>!(s.month===m&&s.kind==='extra'));data.closedMonths=data.closedMonths.filter(x=>x!==m);save();alert('Mese riaperto. Ora puoi modificare o eliminare i movimenti.')
+}
+function editOpening(){let tr=prompt('Saldo iniziale Trade Republic (€):',data.opening['Trade Republic']);if(tr===null)return;let ca=prompt('Saldo iniziale Contanti (€):',data.opening['Contanti']);if(ca===null)return;let a=Number(tr.replace(',','.')),b=Number(ca.replace(',','.'));if(!Number.isFinite(a)||!Number.isFinite(b)){alert('Importi non validi.');return}data.opening={'Trade Republic':a,'Contanti':b};save()}
+function exportData(){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='finance-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.transactions)||!x.settings||!x.opening)throw Error();if(!confirm('Sostituire tutti i dati attuali con quelli del backup? Prima assicurati di avere esportato un backup dei dati attuali.'))return;data={...fresh(),...x,opening:{...fresh().opening,...x.opening},settings:{...fresh().settings,...x.settings}};save();alert('Backup ripristinato.')}catch(err){alert('File di backup non valido.')}};r.readAsText(f);e.target.value=''}
 render();
 </script>
 </body></html>
